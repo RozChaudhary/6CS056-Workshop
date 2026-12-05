@@ -5,59 +5,73 @@ namespace App\Http\Controllers;
 use App\Models\Course;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Gate;
 
 class CourseController extends Controller
 {
-    public function index()
+    // Display courses belonging to the logged-in user.
+    // Admin can see all courses.
+    public function index(Request $request)
     {
-        return view('course.list', [
-            'courses' => Course::all()
-        ]);
+        $courses = $request->user()->role === 'admin'
+            ? Course::latest()->get()
+            : $request->user()->courses()->latest()->get();
+
+        return view('courses.index', compact('courses'));
     }
 
+    // Display create form
     public function create()
     {
-        return view('course.create');
+        return view('courses.create');
     }
 
+    // Save a new course
     public function store(Request $request)
     {
-        $course = Course::create(
-            $request->validate($this->rules())
-        );
+        $validated = $request->validate($this->rules());
 
-        return redirect()
-            ->route('courses.index')
-            ->with('success', "Course {$course->name} created successfully!");
+        $request->user()->courses()->create($validated);
+
+        return redirect()->route('courses.index')
+            ->with('success', 'Course created successfully.');
     }
 
+    // Display a single course
     public function show(Course $course)
     {
-        return view('course.detail', [
-            'course' => $course
-        ]);
+        Gate::authorize('manage-course', $course);
+
+        return view('courses.show', compact('course'));
     }
 
+    // Display edit form
     public function edit(Course $course)
     {
-        return view('course.edit', [
-            'course' => $course
-        ]);
+        Gate::authorize('manage-course', $course);
+
+        return view('courses.edit', compact('course'));
     }
 
+    // Update a course
     public function update(Request $request, Course $course)
     {
-        $course->update(
-            $request->validate($this->rules())
-        );
+        Gate::authorize('manage-course', $course);
+
+        $validated = $request->validate($this->rules());
+
+        $course->update($validated);
 
         return redirect()
             ->route('courses.show', $course)
             ->with('success', 'Course updated successfully!');
     }
 
+    // Delete a course
     public function destroy(Course $course)
     {
+        Gate::authorize('manage-course', $course);
+
         $course->delete();
 
         return redirect()
@@ -65,6 +79,7 @@ class CourseController extends Controller
             ->with('success', 'Course deleted successfully!');
     }
 
+    // Validation rules
     private function rules(): array
     {
         return [
@@ -76,7 +91,7 @@ class CourseController extends Controller
                 'required',
                 Rule::in(['Easy', 'Medium', 'Hard'])
             ],
-            'is_active' => 'boolean',
+            'is_active' => 'required|boolean',
         ];
     }
 }
